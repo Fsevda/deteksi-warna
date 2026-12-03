@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deteksi Warna Kabel</title>
+<style>
+:root{--bg:#f3f4f7;--card:#fff;--tx:#14181f;--mut:#667085;--bd:#d6dbe3;--ac:#1a56db;--ok:#12803c;--ng:#c62828;--idle:#8a93a3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1218;--card:#1a1f29;--tx:#eef1f6;--mut:#9aa4b5;--bd:#2f3745;--ac:#6ea0ff;--ok:#2fb86a;--ng:#e5484d;--idle:#5b6575}}
+:root[data-theme="dark"]{--bg:#0f1218;--card:#1a1f29;--tx:#eef1f6;--mut:#9aa4b5;--bd:#2f3745;--ac:#6ea0ff;--ok:#2fb86a;--ng:#e5484d;--idle:#5b6575}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+main{display:grid;gap:12px;padding:12px;max-width:1300px;margin:auto}
+@media(min-width:900px){main{grid-template-columns:1.6fr 1fr}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+h1{font-size:18px;margin:0 0 2px}h2{font-size:14px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.mut{color:var(--mut);font-size:13px}
+#stage{position:relative;background:#000;border-radius:8px;overflow:hidden}
+canvas{width:100%;display:block;touch-action:none}
+video{display:none}
+#banner{margin-top:10px;border-radius:10px;padding:14px;text-align:center;font-size:32px;font-weight:800;color:#fff;background:var(--idle)}
+#banner small{display:block;font-size:14px;font-weight:500;opacity:.95}
+#banner.ok{background:var(--ok)}#banner.ng{background:var(--ng);animation:bl .5s 3}
+@keyframes bl{50%{filter:brightness(1.5)}}
+button,input,select{font:inherit;color:var(--tx)}
+button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 13px;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.warn{background:var(--ng)}
+input,select{background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row{display:grid;grid-template-columns:26px 1fr 64px auto auto auto;gap:6px;align-items:center;margin-bottom:6px}
+.sw{width:22px;height:22px;border-radius:50%;border:1px solid var(--bd);background:repeating-conic-gradient(var(--bd) 0 25%,transparent 0 50%) 0 0/10px 10px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left;font-size:14px}
+td.bad{color:var(--ng);font-weight:700}
+.tally{display:flex;gap:16px;font-size:20px;font-weight:700;margin-top:8px}
+#msg{color:var(--ng);font-size:13px;margin-top:8px;min-height:18px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--ac);font-weight:600}
+ol{margin:6px 0 0 18px;padding:0}li{margin-bottom:4px}
+label{font-size:13px;color:var(--mut)}
+.col{display:flex;flex-direction:column;gap:12px}
+</style></head><body>
+<main>
+<section class="card">
+  <h1>Deteksi Warna Kabel</h1>
+  <div class="mut">Cek jumlah tiap warna pada holder secara otomatis. Hasil: OK atau NG.</div>
+  <div id="stage" style="margin-top:10px"><canvas id="cv" width="1280" height="720"></canvas><video id="vid" playsinline muted></video></div>
+  <div id="banner">SIAP<small>Atur area, ambil sampel warna, lalu tekan Mulai</small></div>
+  <div class="bar">
+    <button id="bRun">Mulai</button>
+    <button id="bRoi" class="ghost">Atur area holder</button>
+    <button id="bVer" class="ghost">Verifikasi awal</button>
+    <button id="bCam" class="ghost">Ganti kamera</button>
+    <button id="bReset" class="ghost">Reset hitungan</button>
+  </div>
+  <div class="tally"><span style="color:var(--ok)">OK: <span id="tOk">0</span></span><span style="color:var(--ng)">NG: <span id="tNg">0</span></span><span id="vst" class="mut" style="font-size:14px;font-weight:600;align-self:center"></span></div>
+  <div id="msg"></div>
+</section>
+
+<div class="col">
+<section class="card">
+  <h2>1. Daftar warna batch</h2>
+  <div class="mut" style="margin-bottom:8px">Isi nama dan jumlah per holder. Tekan Sampel lalu ketuk kabel warna itu di layar kamera (bisa beberapa kali agar lebih akurat).</div>
+  <div id="clist"></div>
+  <div class="bar" style="margin-top:4px"><button id="bAdd" class="ghost">+ Tambah warna</button><button id="bBg" class="ghost">Sampel latar: 0</button><button id="bBgC" class="ghost" title="Hapus sampel latar">↺</button><span class="mut" style="align-self:center">Total kabel per holder: <b id="tot">0</b></span></div>
+  <div id="sep" class="mut" style="margin-top:8px"></div>
+  <div class="bar">
+    <input id="bn" placeholder="Nama batch / model" style="flex:1">
+    <button id="bSave" class="ghost">Simpan</button>
+  </div>
+  <div class="bar">
+    <select id="bSel" style="flex:1"></select>
+    <button id="bLoad" class="ghost">Muat</button><button id="bDel" class="ghost">Hapus</button>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Hasil bacaan</h2>
+  <table><thead><tr><th></th><th>Warna</th><th>Target</th><th>Terbaca</th></tr></thead><tbody id="rt"></tbody></table>
+  <div class="bar" style="align-items:center">
+    <label>Toleransi warna <input id="tol" type="range" min="10" max="60" value="30"></label>
+    <label>Stabil (frame) <input id="stab" type="number" min="2" max="15" value="4" style="width:60px"></label>
+  </div>
+</section>
+
+<section class="card">
+  <details><summary>Cara pakai &amp; tips akurasi</summary>
+  <ol>
+    <li>Pasang tablet di standar tetap menghadap holder, tegak lurus.</li>
+    <li>Tekan <b>Atur area holder</b>, lalu geser di layar membentuk kotak yang menutupi seluruh baris kabel (hanya kabel, tanpa tepi holder).</li>
+    <li>Daftarkan warna dan jumlahnya, lalu ambil sampel tiap warna <b>di bawah cahaya produksi yang sebenarnya</b>.</li>
+    <li>Tekan Mulai. Jika jumlah tiap warna tidak sesuai, muncul NG disertai bunyi.</li>
+    <li>Pasangkan lampu tambahan atau penutup agar cahaya stabil. Untuk warna mirip (coklat/abu, merah/pink, biru/biru muda), ambil 3 sampai 5 sampel masing-masing dan kecilkan toleransi.</li>
+    <li>Ulangi pengambilan sampel jika cahaya berubah. Uji dulu dengan holder yang sengaja dibuat salah.</li>
+  </ol></details>
+</section>
+</div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d'),fr=document.createElement('canvas'),fctx=fr.getContext('2d',{willReadFrequently:true}),vid=$('#vid');
+let S={colors:[{name:'Putih',count:3,samples:[]},{name:'Merah',count:2,samples:[]}],roi:null,tol:30,stab:4,name:''};
+let mode=null,facing='environment',running=false,verifying=false,verified=null,epActive=false,epCounted=false,epSig='',epFrames=0,idleN=0,lastV='-',hist=[],lastSig='',stableN=0,counted=false,tally={ok:0,ng:0},res=null,drag=null,last=0,actx=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function save(){try{localStorage.setItem('cc_cfg',JSON.stringify(S))}catch(e){}}
+function getB(){try{return JSON.parse(localStorage.getItem('cc_b')||'{}')}catch(e){return{}}}
+function putB(b){try{localStorage.setItem('cc_b',JSON.stringify(b))}catch(e){}}
+try{const c=JSON.parse(localStorage.getItem('cc_cfg')||'null');if(c&&c.colors)S=c}catch(e){}
+function msg(t){$('#msg').textContent=t||''}
+function total(){return S.colors.reduce((a,c)=>a+(+c.count||0),0)}
+function med(a){a.sort((x,y)=>x-y);return a[a.length>>1]}
+function lab(r,g,b){const f=c=>{c/=255;return c>.04045?Math.pow((c+.055)/1.055,2.4):c/12.92};
+ const R=f(r),G=f(g),B=f(b);
+ let x=(R*.4124+G*.3576+B*.1805)/.95047,y=R*.2126+G*.7152+B*.0722,z=(R*.0193+G*.1192+B*.9505)/1.08883;
+ const t=v=>v>.008856?Math.cbrt(v):7.787*v+16/116;x=t(x);y=t(y);z=t(z);return[116*y-16,500*(x-y),200*(y-z)]}
+function swatch(i){const s=S.colors[i].samples;if(!s.length)return null;
+ const m=[0,1,2].map(k=>Math.round(s.reduce((a,v)=>a+v[k],0)/s.length));return `rgb(${m})`}
+function regionRGB(x0,y0,x1,y1){
+ x0=Math.max(0,x0|0);y0=Math.max(0,y0|0);x1=Math.min(fr.width,x1|0);y1=Math.min(fr.height,y1|0);
+ const w=x1-x0,h=y1-y0;if(w<1||h<1)return null;
+ const d=fctx.getImageData(x0,y0,w,h).data,R=[],G=[],B=[];
+ for(let i=0;i<d.length;i+=8){R.push(d[i]);G.push(d[i+1]);B.push(d[i+2])}
+ return[med(R),med(G),med(B)]}
+function slotBox(i,n,r){
+ const W=fr.width,H=fr.height,x=r.x*W,y=r.y*H,w=r.w*W,h=r.h*H;
+ if(w>=h){const s=w/n;return{x0:x+i*s,x1:x+(i+1)*s,y0:y,y1:y+h,cx0:x+i*s+s*.3,cx1:x+i*s+s*.7,cy0:y+h*.25,cy1:y+h*.75}}
+ const s=h/n;return{x0:x,x1:x+w,y0:y+i*s,y1:y+(i+1)*s,cx0:x+w*.25,cx1:x+w*.75,cy0:y+i*s+s*.3,cy1:y+i*s+s*.7}}
+function classify(rgb){
+ const L=lab(...rgb);let best=-1,bd=1e9;
+ S.colors.forEach((c,i)=>c.samples.forEach(s=>{const q=lab(...s);
+  const d=Math.hypot(.7*(L[0]-q[0]),L[1]-q[1],L[2]-q[2]);if(d<bd){bd=d;best=i}}));
+ let gd=1e9;(S.bg||[]).forEach(s=>{const q=lab(...s);gd=Math.min(gd,Math.hypot(.7*(L[0]-q[0]),L[1]-q[1],L[2]-q[2]))});
+ if(gd<=S.tol&&gd<bd)return -2;
+ return bd<=S.tol?best:-1}
+function analyze(){
+ if(!S.roi)return null;const n=total();if(n<1)return null;
+ const labels=[];
+ for(let i=0;i<n;i++){const b=slotBox(i,n,S.roi);const rgb=regionRGB(b.cx0,b.cy0,b.cx1,b.cy1);labels.push(rgb?classify(rgb):-1)}
+ return{labels}}
+function ham(a,b){const x=a.split(','),y=b.split(',');let d=0;for(let i=0;i<x.length;i++)if(x[i]!==y[i])d++;return d}
+function endEpisode(){
+ const inc=epActive&&!epCounted&&epFrames>=3&&!verifying;
+ if(inc){tally.ng++;lastV='NG';alarm()}
+ epActive=false;epCounted=false;epSig='';epFrames=0;lastSig='';stableN=0;return inc}
+function step(){
+ const a=analyze();if(!a)return;
+ if(hist.length&&hist[0].length!==a.labels.length)hist=[];
+ hist.push(a.labels);if(hist.length>5)hist.shift();
+ const n=a.labels.length,sm=[];
+ for(let i=0;i<n;i++){const c={};hist.forEach(h=>{c[h[i]]=(c[h[i]]||0)+1});let b=-1,bc=0;for(const k in c)if(c[k]>bc){bc=c[k];b=+k}sm.push(b)}
+ const unk=sm.filter(v=>v<0).length;
+ if(unk>n*.5){idleN++;let inc=!!(res&&res.idle&&res.incomplete);
+  if(idleN>=2&&epActive)inc=endEpisode();
+  res={idle:true,incomplete:inc};render();return}
+ const sig=sm.join(',');
+ idleN=0;if(!epActive){epActive=true;epCounted=false;epSig='';epFrames=0}epFrames++;
+ if(sig===lastSig)stableN++;else{lastSig=sig;stableN=1}
+ const counts=S.colors.map(()=>0);sm.forEach(v=>{if(v>=0)counts[v]++});
+ const ok=unk===0&&S.colors.every((c,i)=>counts[i]===+c.count);
+ res={sm,counts,unk,ok,stable:stableN>=S.stab};
+ if(verifying&&res.stable){verifying=false;verified=ok;counted=true;
+  if(ok)msg('Verifikasi berhasil: semua warna terbaca sesuai target. Siap Mulai.');
+  else{const bad=S.colors.map((c,i)=>counts[i]!==+c.count?c.name+' terbaca '+counts[i]+' (target '+c.count+')':'').filter(Boolean);
+   msg('Verifikasi gagal. '+(unk?unk+' kabel tidak dikenali. ':'')+bad.join(', ')+'. Pastikan holder sudah benar, lalu ulangi sampel atau atur cahaya.')}
+  render();return}
+ if(!verifying&&res.stable&&unk===0&&(!epCounted||ham(sig,epSig)>=2)){epCounted=true;epSig=sig;lastV=ok?'OK':'NG';ok?tally.ok++:tally.ng++;if(!ok)alarm()}
+ render()}
+function alarm(){try{if(actx){const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);g.gain.value=.3;o.start();o.stop(actx.currentTime+.45)}}catch(e){}
+ try{navigator.vibrate&&navigator.vibrate(300)}catch(e){}}
+function render(){
+ const b=$('#banner');
+ if(verifying&&!(res&&res.stable)){b.className='';b.innerHTML='VERIFIKASI...<small>Letakkan holder yang sudah benar di depan kamera</small>'}
+ else if(!running){if(verified===true){b.className='ok';b.innerHTML='TERVERIFIKASI<small>Tekan Mulai untuk memeriksa</small>'}else if(verified===false){b.className='ng';b.innerHTML='VERIFIKASI GAGAL<small>Lihat pesan di bawah</small>'}else{b.className='';b.innerHTML='BERHENTI<small>Lakukan verifikasi awal, lalu tekan Mulai</small>'}}
+ else if(!res||res.idle){if(res&&res.incomplete){b.className='ng';b.innerHTML='NG<small>Holder lewat tetapi tidak terbaca lengkap</small>'}else{b.className='';b.innerHTML='MENUNGGU HOLDER<small>Hasil terakhir: '+lastV+'</small>'}}
+ else if(!res.stable){b.className='';b.innerHTML='MEMBACA...<small>Menstabilkan hasil</small>'}
+ else if(res.ok){b.className='ok';b.innerHTML='OK<small>Jumlah semua warna sesuai</small>'}
+ else{b.className='ng';b.innerHTML='NG<small>'+(res.unk?res.unk+' kabel tidak dikenali. ':'')+'Periksa baris merah di tabel</small>'}
+ $('#tOk').textContent=tally.ok;$('#tNg').textContent=tally.ng;
+ $('#vst').textContent=verified===true?'✓ Terverifikasi':verified===false?'✗ Verifikasi gagal':'Belum diverifikasi';
+ $('#rt').innerHTML=S.colors.map((c,i)=>{const have=res&&res.counts?res.counts[i]:'-';const bad=res&&res.counts&&res.counts[i]!==+c.count;
+  return `<tr><td><span class="sw" style="display:inline-block;background:${swatch(i)||''}"></span></td><td>${esc(c.name)}</td><td>${c.count}</td><td class="${bad?'bad':''}">${have}</td></tr>`}).join('')}
+function renderColors(){
+ $('#clist').innerHTML=S.colors.map((c,i)=>`<div class="row"><span class="sw" style="background:${swatch(i)||''}"></span><input data-i="${i}" data-k="name" value="${esc(c.name)}" placeholder="Nama warna"><input data-i="${i}" data-k="count" type="number" min="1" value="${c.count}"><button data-s="${i}" class="${c.samples.length?'':'warn'}">Sampel (${c.samples.length})</button><button data-c="${i}" class="ghost" title="Hapus sampel">↺</button><button data-d="${i}" class="ghost" title="Hapus warna">✕</button></div>`).join('');
+ $('#tot').textContent=total();verified=null;$('#bBg').textContent='Sampel latar: '+(S.bg||[]).length;renderSep()}
+function renderSep(){
+ const el=$('#sep');if(!el)return;
+ const C=S.colors,out=[];
+ for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++){
+  if(!C[i].samples.length||!C[j].samples.length)continue;
+  let m=1e9;C[i].samples.forEach(a=>C[j].samples.forEach(b=>{const p=lab(...a),q=lab(...b);m=Math.min(m,Math.hypot(.7*(p[0]-q[0]),p[1]-q[1],p[2]-q[2]))}));
+  if(m<15)out.push(`<div style="color:var(--ng)">✗ ${esc(C[i].name)} dan ${esc(C[j].name)} hampir sama (jarak ${m.toFixed(0)}). Rawan tertukar: perbaiki cahaya atau ulangi sampel.</div>`);
+  else if(m<30)out.push(`<div style="color:#b7791f">⚠ ${esc(C[i].name)} dan ${esc(C[j].name)} agak mirip (jarak ${m.toFixed(0)}). Tambah sampel dan jangan menaikkan toleransi.</div>`)}
+ const ready=C.filter(c=>c.samples.length).length;
+ el.innerHTML=ready<2?'':(out.length?out.join(''):'<div style="color:var(--ok)">✓ Semua warna terbaca cukup berbeda satu sama lain.</div>')}
+function renderBatches(){const b=getB();$('#bSel').innerHTML='<option value="">— batch tersimpan —</option>'+Object.keys(b).map(k=>`<option>${esc(k)}</option>`).join('')}
+$('#clist').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i;if(isNaN(i))return;
+ S.colors[i][t.dataset.k]=t.dataset.k==='count'?Math.max(1,parseInt(t.value)||1):t.value;$('#tot').textContent=total();verified=null;save();renderSep();render()});
+$('#clist').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.s!==undefined){const i=+t.dataset.s;mode=(mode&&mode.sample===i)?null:{sample:i};msg(mode?'Ketuk satu kabel berwarna '+S.colors[i].name+' di layar kamera.':'')}
+ if(t.dataset.c!==undefined){S.colors[+t.dataset.c].samples=[];save();renderColors();render()}
+ if(t.dataset.d!==undefined){S.colors.splice(+t.dataset.d,1);hist=[];save();renderColors();render()}});
+$('#bAdd').onclick=()=>{S.colors.push({name:'Warna '+(S.colors.length+1),count:2,samples:[]});save();renderColors()};
+$('#bBg').onclick=()=>{mode={sample:'bg'};msg('Ketuk bagian conveyor atau latar kosong (tanpa kabel) di layar kamera. Boleh beberapa kali.')};
+$('#bBgC').onclick=()=>{S.bg=[];save();renderColors();render()};
+$('#bSave').onclick=()=>{const n=$('#bn').value.trim();if(!n){msg('Isi nama batch dulu.');return}
+ S.name=n;const b=getB();b[n]=JSON.parse(JSON.stringify(S));putB(b);save();renderBatches();$('#bSel').value=n;msg('')};
+$('#bLoad').onclick=()=>{const n=$('#bSel').value,b=getB();if(!n||!b[n])return;S=b[n];$('#bn').value=n;hist=[];$('#tol').value=S.tol;$('#stab').value=S.stab;save();renderColors();render()};
+$('#bDel').onclick=()=>{const n=$('#bSel').value,b=getB();if(!n)return;delete b[n];putB(b);renderBatches()};
+$('#tol').oninput=e=>{S.tol=+e.target.value;verified=null;save();render()};
+$('#stab').oninput=e=>{S.stab=Math.max(2,Math.min(15,parseInt(e.target.value)||4));save()};
+$('#bRoi').onclick=()=>{mode=mode==='roi'?null:'roi';msg(mode==='roi'?'Geser di layar untuk menggambar kotak yang menutupi seluruh baris kabel di holder.':'')};
+$('#bReset').onclick=()=>{tally={ok:0,ng:0};render()};
+$('#bVer').onclick=()=>{
+ running=false;$('#bRun').textContent='Mulai';
+ if(!S.roi){msg('Atur area holder dulu.');return}
+ if(total()<2){msg('Daftarkan warna dan jumlahnya dulu.');return}
+ const miss=S.colors.find(c=>!c.samples.length);if(miss){msg('Ambil sampel untuk warna: '+miss.name);return}
+ msg('Letakkan holder yang SUDAH BENAR di depan kamera dan diamkan sebentar.');
+ hist=[];lastSig='';stableN=0;counted=false;res=null;verified=null;verifying=true;mode=null;render()};
+$('#bCam').onclick=()=>{facing=facing==='environment'?'user':'environment';startCam()};
+$('#bRun').onclick=()=>{
+ if(running){running=false;$('#bRun').textContent='Mulai';res=null;render();return}
+ if(!S.roi){msg('Atur area holder dulu.');return}
+ if(total()<2){msg('Daftarkan warna dan jumlahnya dulu.');return}
+ const miss=S.colors.find(c=>!c.samples.length);if(miss){msg('Ambil sampel untuk warna: '+miss.name);return}
+ if(verified!==true){msg('Lakukan Verifikasi awal dulu dengan holder yang sudah benar.');return}
+ try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+ msg('');hist=[];lastSig='';stableN=0;epActive=false;epCounted=false;epSig='';epFrames=0;idleN=0;lastV='-';res=null;running=true;mode=null;$('#bRun').textContent='Berhenti';render()};
+function pt(e){const b=cv.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}}
+cv.addEventListener('pointerdown',e=>{const p=pt(e);
+ if(mode&&mode.sample!==undefined){const W=fr.width,H=fr.height,r=Math.max(4,W/150);
+  const rgb=regionRGB(p.x*W-r,p.y*H-r,p.x*W+r,p.y*H+r);if(rgb){const s=mode.sample==='bg'?(S.bg=S.bg||[]):S.colors[mode.sample].samples;s.push(rgb);if(s.length>8)s.shift();save()}
+  mode=null;msg('');renderColors();render();return}
+ if(mode==='roi'){drag={x0:p.x,y0:p.y,x1:p.x,y1:p.y};cv.setPointerCapture(e.pointerId)}});
+cv.addEventListener('pointermove',e=>{if(drag){const p=pt(e);drag.x1=p.x;drag.y1=p.y}});
+cv.addEventListener('pointerup',()=>{if(!drag)return;
+ const r={x:Math.min(drag.x0,drag.x1),y:Math.min(drag.y0,drag.y1),w:Math.abs(drag.x1-drag.x0),h:Math.abs(drag.y1-drag.y0)};
+ if(r.w>.02&&r.h>.02){S.roi=r;hist=[];verified=null;save()}drag=null;mode=null;msg('')});
+function overlay(){
+ const lw=Math.max(2,cv.width/400);ctx.lineWidth=lw;ctx.font=`bold ${Math.round(cv.width/45)}px system-ui`;
+ let r=S.roi;if(drag)r={x:Math.min(drag.x0,drag.x1),y:Math.min(drag.y0,drag.y1),w:Math.abs(drag.x1-drag.x0),h:Math.abs(drag.y1-drag.y0)};
+ if(!r){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,cv.width,40);ctx.fillStyle='#fff';ctx.fillText('Tekan "Atur area holder" lalu geser di layar',12,28);return}
+ const W=cv.width,H=cv.height;ctx.strokeStyle=drag?'#ffd400':'#00e5ff';ctx.strokeRect(r.x*W,r.y*H,r.w*W,r.h*H);
+ const n=total();if(drag||n<1)return;
+ for(let i=0;i<n;i++){const b=slotBox(i,n,r);
+  ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1;ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);
+  if((running||verifying)&&res&&res.sm){const v=res.sm[i],horiz=r.w*W>=r.h*H,cx=(b.x0+b.x1)/2,cy=horiz?b.y1+lw*7:(b.y0+b.y1)/2,rad=Math.max(5,Math.min(b.x1-b.x0,b.y1-b.y0)/3,W/70);
+   const px=horiz?cx:b.x1+rad+4,py=horiz?cy+rad:cy;
+   ctx.beginPath();ctx.arc(px,py,rad,0,7);
+   if(v<0){ctx.fillStyle=v===-2?'#6b7280':'#e5484d';ctx.fill();ctx.fillStyle='#fff';ctx.fillText(v===-2?'-':'?',px-rad/3,py+rad/2.5)}
+   else{ctx.fillStyle=swatch(v);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke()}}}}
+function loop(){
+ if(vid.videoWidth){if(fr.width!==vid.videoWidth){fr.width=cv.width=vid.videoWidth;fr.height=cv.height=vid.videoHeight}
+  fctx.drawImage(vid,0,0);ctx.drawImage(fr,0,0);
+  const now=performance.now();if((running||verifying)&&now-last>120){last=now;step()}
+  overlay()}
+ requestAnimationFrame(loop)}
+async function startCam(){
+ try{if(vid.srcObject)vid.srcObject.getTracks().forEach(t=>t.stop());
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+  vid.srcObject=st;await vid.play();msg('')}
+ catch(e){msg('Kamera tidak bisa diakses ('+(e.name||'error')+'). Izinkan akses kamera di browser, atau buka tautan halaman ini langsung di browser tablet (bukan di dalam aplikasi lain).')}}
+$('#tol').value=S.tol;$('#stab').value=S.stab;$('#bn').value=S.name||'';
+renderColors();renderBatches();render();startCam();loop();
+</script></body></html>
